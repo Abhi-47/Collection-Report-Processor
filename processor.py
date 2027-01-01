@@ -1207,23 +1207,30 @@ def generate_reports(
 
     if options.mode in ("combined", "both"):
         wb = openpyxl.Workbook()
-        # Remove default empty sheet after creating first CO sheet
         first_ws = wb.active
         existing_titles: set[str] = set()
         combined_cached: list[dict[str, float | int]] = []
-        for idx, co in enumerate(selected):
-            recs = report.records_for_co(co)
-            if not recs:
-                continue
-            title = _safe_sheet_title(co, existing_titles)
+        active_cos = [(co, report.records_for_co(co)) for co in selected]
+        active_cos = [(co, recs) for co, recs in active_cos if recs]
+
+        sheet_plan: list[tuple[str, str, list[CollectionRecord], bool]] = []
+        if len(active_cos) > 1:
+            all_recs = [r for _co, recs in active_cos for r in recs]
+            sheet_plan.append(("ALL CO", "ALL CO", all_recs, False))
+        for co, recs in active_cos:
+            sheet_plan.append((co, co, recs, True))
+
+        for idx, (sheet_label, co_heading, recs, count_in_summary) in enumerate(sheet_plan):
+            title = _safe_sheet_title(sheet_label, existing_titles)
             ws = first_ws if idx == 0 else wb.create_sheet(title=title)
             if idx == 0:
                 ws.title = title
             if progress_cb:
-                progress_cb(f"Formatting sheet: {co} ({len(recs)} rows)...")
-            info = populate_co_sheet(ws, report, co, recs, options)
+                progress_cb(f"Formatting sheet: {co_heading} ({len(recs)} rows)...")
+            info = populate_co_sheet(ws, report, co_heading, recs, options)
             combined_cached.append(info["cached_values"])
-            summaries.append(info)
+            if count_in_summary:
+                summaries.append(info)
 
         # Make sure print views and formulas refresh cleanly when opened in Excel/LibreOffice/WPS
         wb.calculation.fullCalcOnLoad = True
@@ -1368,8 +1375,15 @@ def generate_print_html(report: ParsedReport, options: ExportOptions) -> str:
         return f"{int(round(v)):,}"
 
     sections: list[str] = []
-    for co in selected:
-        recs = _sort_records(report.records_for_co(co), options.sort_by)
+    preview_items: list[tuple[str, list[CollectionRecord]]] = []
+    active_preview = [(co, _sort_records(report.records_for_co(co), options.sort_by)) for co in selected]
+    active_preview = [(co, recs) for co, recs in active_preview if recs]
+    if options.mode in ("combined", "both") and len(active_preview) > 1:
+        all_preview_recs = _sort_records([r for _co, recs in active_preview for r in recs], options.sort_by)
+        preview_items.append(("ALL CO", all_preview_recs))
+    preview_items.extend(active_preview)
+
+    for co, recs in preview_items:
         if not recs:
             continue
         use_dec = report.has_decimals(recs)
