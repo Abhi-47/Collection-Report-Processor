@@ -1,0 +1,15 @@
+# Build outputs
+build/
+dist/
+installer_out/
+*.spec
+__pycache__/
+*.pyc
+
+# Local test / sample data (keep private customer data out of git)
+tests/
+*.xls
+*.xlsx
+*.xlsm
+*.pdf
+*.html
